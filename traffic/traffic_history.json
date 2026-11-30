@@ -1,5 +1,5 @@
 {
-  "badge_hits": 1574,
+  "badge_hits": 1579,
   "daily_beacon_hits": {
     "2026-09-23": 20,
     "2026-09-24": 117,
@@ -64,7 +64,8 @@
     "2026-11-26": 2,
     "2026-11-27": 2,
     "2026-11-28": 1,
-    "2026-11-29": 2
+    "2026-11-29": 5,
+    "2026-11-30": 2
   },
   "daily_clones": {
     "2026-09-23": {
@@ -186,6 +187,14 @@
     "2026-11-27": {
       "count": 15,
       "uniques": 8
+    },
+    "2026-11-28": {
+      "count": 4,
+      "uniques": 4
+    },
+    "2026-11-29": {
+      "count": 12,
+      "uniques": 7
     }
   },
   "daily_views": {
@@ -308,11 +317,19 @@
     "2026-11-27": {
       "count": 1,
       "uniques": 1
+    },
+    "2026-11-28": {
+      "count": 0,
+      "uniques": 0
+    },
+    "2026-11-29": {
+      "count": 5,
+      "uniques": 2
     }
   },
   "first_recorded": "2026-09-22T15:37:05.353038+00:00",
   "forks": 1,
-  "last_updated": "2026-11-29T05:51:02.059696+00:00",
+  "last_updated": "2026-11-30T06:29:23.790209+00:00",
   "open_issues": 0,
   "referrers": {
     "Bing": {
@@ -320,15 +337,15 @@
       "uniques": 1
     },
     "Google": {
-      "count": 3,
-      "uniques": 3
+      "count": 4,
+      "uniques": 4
     },
     "diginews.johandenoyer.fr": {
       "count": 2,
       "uniques": 2
     },
     "github.com": {
-      "count": 8,
+      "count": 6,
       "uniques": 2
     },
     "sechub.in": {
