@@ -219,6 +219,10 @@
     "2026-12-04": {
       "count": 6,
       "uniques": 5
+    },
+    "2026-12-05": {
+      "count": 4,
+      "uniques": 4
     }
   },
   "daily_views": {
@@ -369,11 +373,15 @@
     "2026-12-04": {
       "count": 3,
       "uniques": 1
+    },
+    "2026-12-05": {
+      "count": 3,
+      "uniques": 2
     }
   },
   "first_recorded": "2026-09-22T15:37:05.353038+00:00",
   "forks": 1,
-  "last_updated": "2026-12-05T06:16:13.365163+00:00",
+  "last_updated": "2026-12-06T05:59:59.454879+00:00",
   "open_issues": 0,
   "referrers": {
     "Bing": {
@@ -389,10 +397,14 @@
       "uniques": 3
     },
     "github.com": {
-      "count": 7,
+      "count": 6,
       "uniques": 1
     },
     "sechub.in": {
+      "count": 1,
+      "uniques": 1
+    },
+    "yandex.ru": {
       "count": 1,
       "uniques": 1
     }

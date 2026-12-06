@@ -1,7 +1,7 @@
 # 360° Repository Traffic & Telemetry History
 
 > **Repository:** [`mc493/linux-kernel-zero-day-mitigation-zero-downtime-kernel-defense-`](https://github.com/mc493/linux-kernel-zero-day-mitigation-zero-downtime-kernel-defense-)  
-> **Last Updated:** `2026-12-05T06:16:13.365163+00:00` (UTC)  
+> **Last Updated:** `2026-12-06T05:59:59.454879+00:00` (UTC)  
 > **Archival Engine:** Automated Continuous Time-Series Ledger (Defeats GitHub 14-Day Cliff)
 
 ---
@@ -11,8 +11,8 @@
 | Metric | Total / Status | Description |
 | :--- | :---: | :--- |
 | **Live Badge Hits** | `1,603` | Public visual hits via `hits.sh` web beacon |
-| **Total Page Views** | `555` | Cumulative page views tracked via GitHub API |
-| **Total Git Clones** | `907` | Cumulative repository clones via CLI |
+| **Total Page Views** | `558` | Cumulative page views tracked via GitHub API |
+| **Total Git Clones** | `911` | Cumulative repository clones via CLI |
 | **Stargazers** | `2` | Total GitHub stars |
 | **Forks** | `1` | Total repository forks |
 | **Watchers** | `0` | Total subscribers |
@@ -23,7 +23,7 @@
 
 | Date | Web Beacon Hits | GitHub Views (Total) | GitHub Views (Unique) | Git Clones |
 | :---: | :---: | :---: | :---: | :---: |
-| `2026-12-05` | 3 | - | - | - |
+| `2026-12-05` | 3 | 3 | 2 | 4 |
 | `2026-12-04` | - | 3 | 1 | 6 |
 | `2026-12-03` | 12 | 4 | 2 | 20 |
 | `2026-12-02` | 6 | 0 | 0 | 3 |
@@ -102,11 +102,12 @@
 
 | Referrer | Views (Total) | Visitors (Unique) |
 | :--- | :---: | :---: |
-| **github.com** | 7 | 1 |
+| **github.com** | 6 | 1 |
 | **Google** | 3 | 3 |
 | **diginews.johandenoyer.fr** | 3 | 3 |
 | **Bing** | 1 | 1 |
 | **sechub.in** | 1 | 1 |
+| **yandex.ru** | 1 | 1 |
 
 ---
 
