@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Kernel: Linux HWE](https://img.shields.io/badge/Kernel-Linux%20HWE%206.8%2B%20%7C%207.0%2B-informational.svg)](https://kernel.org)
 [![Kubernetes: CRI v1.30+](https://img.shields.io/badge/Kubernetes-CRI%20v1.30%2B-brightgreen.svg)](https://kubernetes.io)
-[![eBPF: Falco modern_ebpf](https://img.shields.io/badge/eBPF-Falco%20v0.44%2B-orange.svg)](https://falco.org)
+[![eBPF: Falco modern_ebpf](https://img.shields.io/badge/eBPF-Falco%20v0.45.2%2B-orange.svg)](https://falco.org)
 [![Engineered With: Antigravity CLI](https://img.shields.io/badge/Engineered%20With-Antigravity%20CLI%20(agy)-black?style=flat-square)](https://github.com/)
 [![Views](https://hits.sh/github.com/mc493/linux-kernel-zero-day-mitigation-zero-downtime-kernel-defense-.svg?style=flat-square&label=views&extraCount=885)](traffic/SUMMARY.md)
 
@@ -16,7 +16,7 @@ When the Cybersecurity and Infrastructure Security Agency (CISA) adds critical L
 
 In production Kubernetes clusters, passively awaiting vendor packages exposes systems to active exploitation, while premature kernel upgrades or emergency reboots risk operational outages.
 
-This case study documents a **defense-in-depth compensating control framework** designed to manage three concurrent Linux kernel vulnerabilities (CVE-2025-39964, CVE-2026-53266, CVE-2025-39682) across userspace, the kernel loader, and runtime layers without requiring host reboots.
+This case study documents a **defense-in-depth compensating control framework** designed to manage concurrent Linux kernel vulnerabilities (**CVE-2026-143466**, **CVE-2025-39964**, **CVE-2026-53266**, and **CVE-2025-39682**) across userspace, the kernel loader, Ring-0 `cgroup2` eBPF, and runtime layers without requiring host reboots.
 
 > [!TIP]
 > ### Automated Fleet Deployment: Project `kshield`
@@ -31,9 +31,10 @@ To ensure operational accuracy, defenses are categorized strictly by their secur
 
 | Vulnerability | Subsystem | Attack Mechanism | Severity | Defense Mode | Implementation Mechanism |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **CVE-2026-143466** | IPv6 / TCP (`IPV6_ADDRFORM`) | *Use-After-Rebirth* UAF on `pinet6` *(no userns needed)* | **High (CVSS 7.8 LPE)** | **Prevention (Ring-0 eBPF + SECCOMP)** | 7-insn `BPF_CGROUP_SETSOCKOPT` (`ebpf/block_ipv6_addrform.py`) + SECCOMP `ENOPROTOOPT` |
 | **CVE-2026-53266** | Netfilter Bridging (`ebtables`) | Arithmetic overflow in bridge ARP table rewrite rules | **High (Memory Corruption)** | **Prevention (Disarmament)** | RAM eviction (`modprobe -r`) + loader override (`/bin/true`) |
 | **CVE-2025-39964** | Crypto Netlink (`AF_ALG`) | Integer truncation in netlink crypto socket allocation | **High (LPE / Breakout)** |  **Detection (eBPF) / Gating** | Modern eBPF (`sys_enter_socket`, domain 38) + SECCOMP |
-| **CVE-2025-39682** | Kernel TLS (`kTLS`) | Zero-length record processing flaw in TCP ULP | **High (Kernel Panic / Heap)** |  **Detection (eBPF)** | Modern eBPF (`sys_enter_setsockopt`, `TCP_ULP` 31 & `SOL_TLS` 282) |
+| **CVE-2025-39682** | Kernel TLS (`kTLS`) | Zero-length record processing flaw in TCP ULP | **High (Kernel Panic / Heap)** |  **Prevention (SECCOMP) / Detection** | SECCOMP (`TCP_ULP` 31 & `SOL_TLS` 282) + Falco `0.45.2+` |
 
 ---
 
@@ -184,7 +185,7 @@ customRules:
       desc: Detects container workloads attempting to attach kTLS TCP_ULP or configure SOL_TLS (rejected or failed probe)
       condition: container.id != host and evt.type = setsockopt and evt.failed = true and 
                  ((evt.rawarg.level = 6 and evt.rawarg.optname = 31) or (evt.rawarg.level = 282))
-      output: "Container kTLS Activation Rejected/Failed (res=%evt.res level=%evt.rawarg.level optname=%evt.rawarg.optname user=%user.name proc=%proc.name container=%container.name)"
+      output: "Container kTLS Activation Rejected/Failed (res=%evt.res level=%evt.arg.level optname=%evt.arg.optname args=%evt.args user=%user.name proc=%proc.name container=%container.name)"
       priority: WARNING
       tags: [cve, zero-day, cve-2025-39682, ktls, tcp_ulp, reconnaissance]
 
@@ -192,7 +193,7 @@ customRules:
       desc: Detects container workloads successfully binding kTLS TCP_ULP or SOL_TLS into kernel state
       condition: container.id != host and evt.type = setsockopt and evt.failed = false and 
                  ((evt.rawarg.level = 6 and evt.rawarg.optname = 31) or (evt.rawarg.level = 282))
-      output: "CRITICAL: Container kTLS Successfully Bound in Kernel (res=%evt.res level=%evt.rawarg.level optname=%evt.rawarg.optname user=%user.name proc=%proc.name container=%container.name)"
+      output: "CRITICAL: Container kTLS Successfully Bound in Kernel (res=%evt.res level=%evt.arg.level optname=%evt.arg.optname args=%evt.args user=%user.name proc=%proc.name container=%container.name)"
       priority: CRITICAL
       tags: [cve, zero-day, cve-2025-39682, ktls, tcp_ulp, weaponization]
 
@@ -200,7 +201,7 @@ customRules:
       desc: Detects unconfined host processes attempting to attach kTLS TCP_ULP or configure SOL_TLS (failed probe)
       condition: container.id = host and evt.type = setsockopt and evt.failed = true and 
                  ((evt.rawarg.level = 6 and evt.rawarg.optname = 31) or (evt.rawarg.level = 282))
-      output: "NOTICE: Host kTLS Activation Attempt (res=%evt.res level=%evt.rawarg.level optname=%evt.rawarg.optname user=%user.name proc=%proc.name comm=%proc.pcmdline)"
+      output: "NOTICE: Host kTLS Activation Attempt (res=%evt.res level=%evt.arg.level optname=%evt.arg.optname args=%evt.args user=%user.name proc=%proc.name comm=%proc.pcmdline)"
       priority: NOTICE
       tags: [cve, zero-day, cve-2025-39682, ktls, tcp_ulp, host_monitoring]
 
@@ -208,23 +209,28 @@ customRules:
       desc: Detects unconfined host processes activating kTLS TCP_ULP or SOL_TLS outside container boundaries
       condition: container.id = host and evt.type = setsockopt and evt.failed = false and 
                  ((evt.rawarg.level = 6 and evt.rawarg.optname = 31) or (evt.rawarg.level = 282))
-      output: "NOTICE: Host kTLS Activation Detected (res=%evt.res level=%evt.rawarg.level optname=%evt.rawarg.optname user=%user.name proc=%proc.name comm=%proc.pcmdline)"
+      output: "NOTICE: Host kTLS Activation Detected (res=%evt.res level=%evt.arg.level optname=%evt.arg.optname args=%evt.args user=%user.name proc=%proc.name comm=%proc.pcmdline)"
       priority: NOTICE
       tags: [cve, zero-day, cve-2025-39682, ktls, tcp_ulp, host_monitoring]
 ```
 
 > **Threat Taxonomy (Exposure Gate vs. Payload Trigger):** CVE-2025-39682 resides in the kernel software receive path (`tls_sw_recvmsg()` / `rx_list` zero-length TLS records). A `setsockopt` call is the **attack surface expansion gate (precondition)**, not the payload trigger itself. By shutting the door at capability activation, unprivileged containers are blocked from exposing the kernel to the vulnerable receive path.
 
-### 3. Production Stability: Linux 7.0 ABI Filter Invariant (`!openat`, `!clone3`)
-On modern Linux kernels (Linux 7.0+ HWE), Falco's userspace inspector engine (`libsinsp` <= 0.45 with `modern_ebpf`) encounters register and parameter parsing mismatches on `openat` string parameters (`sinsp_exception: could not parse param 2 (name)`) and `clone3` exit event parameters (`could not parse param 1 (exe)` on event 223), causing DaemonSet crash loops. 
+### 3. Production Stability: Linux 6.8/7.0 Verifier & `libscap` `setsockopt` Invariants
+1. **Falco `0.45.2+` (Helm `9.2.2+`) Required on Linux `6.8.0-151+` / `7.0.0-44+`:** Upstream Linux commit `77515ab12e49` (*"bpf: Mark signal tracepoint siginfo arguments as scalar"*) breaks Falco `<= 0.44.1` `modern_ebpf` (`R9 invalid mem access 'scalar'` in `signal_deliver`). Upgrade to Falco `0.45.2+` before rolling out kernels containing that backport.
+2. **Linux 7.0 ABI Filter (`!openat`, `!clone3`):** On modern HWE kernels, Falco's `modern_ebpf` can encounter parameter parsing mismatches on `openat` and `clone3`, which are avoided via `base_syscalls.custom_set: ['!openat', '!clone3']` without disabling process (`execve`) or socket telemetry.
+3. **Empirically Verified `libscap` `PT_ENUMFLAGS8` `setsockopt` Limitation & Ring-0 Solution (`CVE-2026-143466`):** Falco `libscap`'s `setsockopt_x` probe encodes `level` into a lossy 1-byte `PT_ENUMFLAGS8` (`UNKNOWN=0`, `SOL_SOCKET=1`, `SOL_TCP=2`). Formatting `%evt.rawarg.level` or `%evt.rawarg.optname` triggers `wrong param type 11` in Falco `0.45.x` (use `%evt.arg.level` / `%evt.args` instead), and non-`SOL_SOCKET`/`SOL_TCP` levels (`IPPROTO_IPV6=41` for `CVE-2026-143466`, `SOL_TLS=282` for `CVE-2025-39682`) collapse to `UNKNOWN(0)`. To neutralize `CVE-2026-143466` (*Use-After-Rebirth*, CVSS 7.8 — requires no user namespace!) across **both unconfined host processes and containers**, deploy the zero-dependency 7-instruction Ring-0 `BPF_CGROUP_SETSOCKOPT` guard in [`ebpf/block_ipv6_addrform.py`](ebpf/block_ipv6_addrform.py) alongside SECCOMP (`errnoRet: 92`):
 
-To ensure continuous driver stability on cutting-edge kernels without affecting process execution or socket/networking syscall telemetry:
-```yaml
-falco:
-  base_syscalls:
-    custom_set: ['!openat', '!clone3']
+```bash
+# Non-destructive behavioral oracle (ENOTCONN=vulnerable, EPERM=blocked, ENOPROTOOPT=patched kernel)
+python3 ebpf/block_ipv6_addrform.py --status
+
+# Attach and pin 7-instruction Ring-0 BPF_CGROUP_SETSOCKOPT guard to /sys/fs/cgroup (x86_64 & aarch64)
+sudo python3 ebpf/block_ipv6_addrform.py --apply
+
+# Retire cleanly after upgrading to a patched kernel
+sudo python3 ebpf/block_ipv6_addrform.py --retire
 ```
-*Note:* This filter exclusively bypasses `openat` and `clone3` parameter parsing. Process execution tracking (`execve`, `execveat`) and all networking syscalls (`socket`, `setsockopt`, `bind`, `connect`, `sendmsg`) remain fully monitored, while thread lifecycle tracking continues seamlessly via `clone`, `fork`, and `vfork`. On Linux 5.x/6.x LTS kernels or when using the classic kernel module driver, these exclusions can be omitted to restore full filesystem and clone3 tracking.
 
 ### 4. Synchronous Inline Blocking via SECCOMP (`seccomp-kernel-cve-mitigation.json`)
 While Falco eBPF provides asynchronous detection and forensic ledger recording, synchronous prevention requires SECCOMP gating to reject malicious syscalls before kernel subsystem handlers are reached.

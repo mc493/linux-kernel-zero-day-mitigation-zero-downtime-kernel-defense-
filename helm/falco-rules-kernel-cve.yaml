@@ -1,5 +1,15 @@
 # Falco Helm Values: Zero-Day Linux Kernel Compensating Controls
-# Targets: CVE-2025-39964 (AF_ALG) and CVE-2025-39682 (kTLS)
+# Targets: CVE-2025-39964 (AF_ALG), CVE-2025-39682 (kTLS), and CVE-2026-143466 notes
+#
+# Kernel & Engine Invariants (Verified on Linux 6.8.0-151+ & 7.0.0-44+):
+# 1. Requires Falco >= 0.45.2 (Helm chart >= 9.2.2) for modern_ebpf verifier compatibility
+#    with upstream Linux commit 77515ab12e49 ("bpf: Mark signal tracepoint siginfo arguments as scalar").
+# 2. Falco libscap's setsockopt_x probe encodes `level` and `optname` as lossy PT_ENUMFLAGS8
+#    (UNKNOWN=0, SOL_SOCKET=1, SOL_TCP=2). Formatting `%evt.rawarg.level` or `%evt.rawarg.optname`
+#    triggers `wrong param type 11` in Falco 0.45.x, and non-SOL_SOCKET/SOL_TCP levels such as
+#    IPPROTO_IPV6 (41, CVE-2026-143466) or SOL_TLS (282, CVE-2025-39682) collapse to UNKNOWN(0).
+#    Synchronous enforcement for IPV6_ADDRFORM and SOL_TLS therefore MUST use SECCOMP
+#    (seccomp/seccomp-kernel-cve-mitigation.json) and/or BPF_CGROUP_SETSOCKOPT (ebpf/block_ipv6_addrform.py).
 
 driver:
   kind: auto
@@ -22,30 +32,30 @@ customRules:
       tags: [cve, zero-day, cve-2025-39964, crypto, container_escape]
 
     - rule: Detect Container kTLS Activation Attempt (CVE-2025-39682)
-      desc: Detects container workloads attempting to attach kTLS TCP_ULP or configure SOL_TLS (rejected or failed probe)
+      desc: Detects container workloads attempting to attach kTLS TCP_ULP or configure SOL_TLS (rejected or failed probe; uses evt.arg formatting for Falco 0.45+ PT_ENUMFLAGS8 safety)
       condition: container.id != host and evt.type = setsockopt and evt.failed = true and ((evt.rawarg.level = 6 and evt.rawarg.optname = 31) or (evt.rawarg.level = 282))
-      output: "Container kTLS Activation Rejected/Failed (res=%evt.res level=%evt.rawarg.level optname=%evt.rawarg.optname user=%user.name proc=%proc.name container=%container.name)"
+      output: "Container kTLS Activation Rejected/Failed (res=%evt.res level=%evt.arg.level optname=%evt.arg.optname args=%evt.args user=%user.name proc=%proc.name container=%container.name)"
       priority: WARNING
       tags: [cve, zero-day, cve-2025-39682, ktls, tcp_ulp, reconnaissance]
 
     - rule: Detect Confirmed Container kTLS Activation (CVE-2025-39682)
       desc: Detects container workloads successfully binding kTLS TCP_ULP or SOL_TLS into kernel state
       condition: container.id != host and evt.type = setsockopt and evt.failed = false and ((evt.rawarg.level = 6 and evt.rawarg.optname = 31) or (evt.rawarg.level = 282))
-      output: "CRITICAL: Container kTLS Successfully Bound in Kernel (res=%evt.res level=%evt.rawarg.level optname=%evt.rawarg.optname user=%user.name proc=%proc.name container=%container.name)"
+      output: "CRITICAL: Container kTLS Successfully Bound in Kernel (res=%evt.res level=%evt.arg.level optname=%evt.arg.optname args=%evt.args user=%user.name proc=%proc.name container=%container.name)"
       priority: CRITICAL
       tags: [cve, zero-day, cve-2025-39682, ktls, tcp_ulp, weaponization]
 
     - rule: Detect Host-Level kTLS Activation Attempt (CVE-2025-39682)
       desc: Detects unconfined host processes attempting to attach kTLS TCP_ULP or configure SOL_TLS (failed probe)
       condition: container.id = host and evt.type = setsockopt and evt.failed = true and ((evt.rawarg.level = 6 and evt.rawarg.optname = 31) or (evt.rawarg.level = 282))
-      output: "NOTICE: Host kTLS Activation Attempt (res=%evt.res level=%evt.rawarg.level optname=%evt.rawarg.optname user=%user.name proc=%proc.name comm=%proc.pcmdline)"
+      output: "NOTICE: Host kTLS Activation Attempt (res=%evt.res level=%evt.arg.level optname=%evt.arg.optname args=%evt.args user=%user.name proc=%proc.name comm=%proc.pcmdline)"
       priority: NOTICE
       tags: [cve, zero-day, cve-2025-39682, ktls, tcp_ulp, host_monitoring]
 
     - rule: Detect Host-Level kTLS Activation (CVE-2025-39682)
       desc: Detects unconfined host processes activating kTLS TCP_ULP or SOL_TLS outside container boundaries
       condition: container.id = host and evt.type = setsockopt and evt.failed = false and ((evt.rawarg.level = 6 and evt.rawarg.optname = 31) or (evt.rawarg.level = 282))
-      output: "NOTICE: Host kTLS Activation Detected (res=%evt.res level=%evt.rawarg.level optname=%evt.rawarg.optname user=%user.name proc=%proc.name comm=%proc.pcmdline)"
+      output: "NOTICE: Host kTLS Activation Detected (res=%evt.res level=%evt.arg.level optname=%evt.arg.optname args=%evt.args user=%user.name proc=%proc.name comm=%proc.pcmdline)"
       priority: NOTICE
       tags: [cve, zero-day, cve-2025-39682, ktls, tcp_ulp, host_monitoring]
 

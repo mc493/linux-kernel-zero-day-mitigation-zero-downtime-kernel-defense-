@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # verify-mitigation.sh
-# Automated Zero-Day Compensating Control Verification & CI Gating Suite (v1.3.8)
+# Automated Zero-Day Compensating Control Verification & CI Gating Suite (v1.4.0)
 # Returns exit code 0 on full compliance, >0 on any failure or strict violation.
 # ==============================================================================
 set -u
@@ -41,7 +41,7 @@ AUDIT_LOG="${AUDIT_LOG:-$DEFAULT_AUDIT_LOG}"
 AUDIT_ANCHOR="${AUDIT_ANCHOR:-${AUDIT_LOG}.anchor.json}"
 
 echo "========================================================================"
-echo "ZERO-DAY COMPENSATING CONTROL VERIFICATION SUITE (v1.3.8)"
+echo "ZERO-DAY COMPENSATING CONTROL VERIFICATION SUITE (v1.4.0)"
 echo "Run Identifier: $RUN_ID"
 if [ "$STRICT_MODE" -eq 1 ]; then
     echo "Mode: STRICT (Zero-tolerance CI gating active; preflight abort on error)"
@@ -640,13 +640,32 @@ else:
         else:
             results['SOL_TLS'] = f'FAIL_{errno.errorcode.get(e.errno, e.errno)}'
 
+# Test 4.4: CVE-2026-143466 IPV6_ADDRFORM (level=41, optname=1) synchronous block assertion
+try:
+    s6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    try:
+        s6.setsockopt(socket.IPPROTO_IPV6, 1, socket.AF_INET)
+        results['IPV6_ADDRFORM'] = 'UNBLOCKED'
+    except OSError as e:
+        if e.errno in (errno.ENOPROTOOPT, errno.EPERM):
+            results['IPV6_ADDRFORM'] = f'BLOCKED_SECCOMP_{seccomp_mode}'
+        else:
+            results['IPV6_ADDRFORM'] = f'FAIL_{errno.errorcode.get(e.errno, e.errno)}'
+    finally:
+        s6.close()
+except OSError as e:
+    if e.errno == errno.EAFNOSUPPORT:
+        results['IPV6_ADDRFORM'] = f'BLOCKED_SECCOMP_{seccomp_mode}'
+    else:
+        results['IPV6_ADDRFORM'] = f'FAIL_{errno.errorcode.get(e.errno, e.errno)}'
+
 cli.close()
 if active_conn:
     active_conn.close()
 srv.close()
 
 expected = 'BLOCKED_EPERM_SECCOMP_2'
-if all(results.get(k) == expected for k in ['AF_ALG', 'TCP_ULP', 'SOL_TLS']):
+if all(results.get(k) == expected for k in ['AF_ALG', 'TCP_ULP', 'SOL_TLS']) and results.get('IPV6_ADDRFORM') == 'BLOCKED_SECCOMP_2':
     print('ALL_BLOCKED_BY_SECCOMP_FILTER')
 else:
     print(f'LEAK:{results}')
