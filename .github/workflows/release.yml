@@ -14,38 +14,56 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Run Validation & Test Suite
+      - name: Run Validation & Test Suite (Fail-Closed)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          if [ -f "tests/run_tests.sh" ]; then
-            bash tests/run_tests.sh
-          elif [ -f "setup.py" ] || [ -f "pyproject.toml" ] || [ -d "tests" ]; then
-            python3 -m unittest discover -s tests -v 2>/dev/null || true
-          fi
+          set -euo pipefail
+          find scripts -maxdepth 2 -type f -name "*.sh" -exec bash -n {} +
+          python3 -m unittest discover -s tests -v
 
       - name: Package Release Assets
         id: package_assets
         run: |
+          set -euo pipefail
           mkdir -p dist
           if [ -d "audit" ]; then
-            cp audit/*.sh dist/ 2>/dev/null || true
+            find audit -maxdepth 1 -type f -name '*.sh' -exec cp {} dist/ \;
           fi
           if [ -d "bin" ]; then
-            cp -r bin/* dist/ 2>/dev/null || true
+            find bin -maxdepth 1 -type f -exec cp {} dist/ \;
           fi
-          tar --exclude='./.git' --exclude='./dist' -czf "dist/${{ github.event.repository.name }}-${{ github.ref_name }}.tar.gz" .
-          cd dist && find . -maxdepth 1 -type f ! -name SHA256SUMS -exec sha256sum {} + > SHA256SUMS && cd ..
+          TAR_NAME="${{ github.event.repository.name }}-${{ github.ref_name }}.tar.gz"
+          tar \
+            --exclude='./.git' \
+            --exclude='./dist' \
+            --exclude='*/__pycache__' \
+            --exclude='*.pyc' \
+            -czf "/tmp/${TAR_NAME}" .
+          mv "/tmp/${TAR_NAME}" "dist/${TAR_NAME}"
+          (cd dist && find . -maxdepth 1 -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
           ls -la dist/
+          cat dist/SHA256SUMS
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: "Release ${{ github.ref_name }}"
-          generate_release_notes: true
-          draft: false
-          prerelease: false
-          files: |
-            dist/*
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+              gh release upload "${TAG_NAME}" dist/* --clobber && exit 0
+            else
+              gh release create "${TAG_NAME}" dist/* \
+                --title "Release ${TAG_NAME}" \
+                --generate-notes \
+                --verify-tag && exit 0
+            fi
+            echo "Attempt ${attempt} failed; retrying in $((attempt * 5))s..."
+            sleep $((attempt * 5))
+          done
+          echo "ERROR: Failed to publish GitHub Release ${TAG_NAME} after 3 attempts." >&2
+          exit 1
